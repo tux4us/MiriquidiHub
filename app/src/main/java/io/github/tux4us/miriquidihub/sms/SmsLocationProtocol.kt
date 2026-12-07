@@ -30,9 +30,14 @@ object SmsLocationProtocol {
     private const val TAG_BITS = 128
     private const val TYPE_REQUEST = 1
     private const val TYPE_RESPONSE = 2
+    private const val TYPE_ALERT = 3
     private const val REQUEST_BYTES = 9
     private const val RESPONSE_BYTES = 25
+    private const val ALERT_FIXED_BYTES = 28
     private const val UNKNOWN_BYTE = 255
+
+    /** Längster Freitext einer SOS-Nachricht in UTF-8-Bytes. Mit 56 Bytes bleibt die SMS bei höchstens 160 Zeichen. */
+    const val MAX_ALERT_TEXT_BYTES = 56
     private const val UNKNOWN_SHORT = 65535
 
     /** Rolle des Absenders: [INVITER] hat die Kopplung erzeugt, [JOINER] hat den Code übernommen. */
@@ -74,6 +79,25 @@ object SmsLocationProtocol {
             val position: Position?,
             val batteryPercent: Int?
         ) : Message()
+
+        /**
+         * SOS-Meldung ohne vorherige Anfrage. [alertId] ist je SOS-Auslösung gleich, [sequence] zählt die
+         * Nachrichten dazu (0 = erste, 1 = Aktualisierung mit frischem Fix). [preset] ist die Nummer des
+         * Vorlagentexts (0 = keine), damit der Empfänger ihn in seiner eigenen Sprache anzeigt.
+         * [position] ist null, solange noch kein Standort bekannt ist.
+         */
+        data class Alert(
+            val alertId: Int,
+            override val sentAtSeconds: Long,
+            val sequence: Int,
+            val status: Status,
+            val preset: Int,
+            val text: String,
+            val position: Position?,
+            val batteryPercent: Int?
+        ) : Message() {
+            override val requestId: Int get() = alertId
+        }
     }
 
     /** [fixTimeSeconds] ist der Zeitpunkt der Positionsmessung, nicht der des Versands. */
@@ -147,6 +171,26 @@ object SmsLocationProtocol {
             int(message.requestId)
         }.data
 
+        is Message.Alert -> {
+            val text = truncateUtf8(message.text, MAX_ALERT_TEXT_BYTES).toByteArray(Charsets.UTF_8)
+            Writer(ALERT_FIXED_BYTES + text.size).apply {
+                byte(TYPE_ALERT)
+                int(message.sentAtSeconds.toInt())
+                int(message.alertId)
+                byte(message.sequence.coerceIn(0, 255))
+                byte(message.status.code)
+                byte(message.preset.coerceIn(0, 255))
+                val p = message.position
+                int(p?.let { (it.lat * 1_000_000).roundToInt() } ?: Int.MIN_VALUE)
+                int(p?.let { (it.lon * 1_000_000).roundToInt() } ?: Int.MIN_VALUE)
+                int(p?.fixTimeSeconds?.toInt() ?: 0)
+                short(p?.accuracyMeters?.coerceIn(0, UNKNOWN_SHORT - 1) ?: UNKNOWN_SHORT)
+                byte(message.batteryPercent?.takeIf { it in 0..100 } ?: UNKNOWN_BYTE)
+                byte(text.size)
+                bytes(text)
+            }.data
+        }
+
         is Message.Response -> Writer(RESPONSE_BYTES).apply {
             byte(TYPE_RESPONSE)
             int(message.sentAtSeconds.toInt())
@@ -190,8 +234,47 @@ object SmsLocationProtocol {
                 }
                 Message.Response(requestId, sent, status, position, battery.takeIf { it in 0..100 })
             }
+            TYPE_ALERT -> {
+                if (data.size < ALERT_FIXED_BYTES) return null
+                val sent = r.unsignedInt()
+                val alertId = r.int()
+                val sequence = r.byte()
+                val status = Status.fromCode(r.byte()) ?: return null
+                val preset = r.byte()
+                val latE6 = r.int()
+                val lonE6 = r.int()
+                val fixTime = r.unsignedInt()
+                val accuracy = r.short()
+                val battery = r.byte()
+                val length = r.byte()
+                if (length > MAX_ALERT_TEXT_BYTES || data.size != ALERT_FIXED_BYTES + length) return null
+                val text = String(r.bytes(length), Charsets.UTF_8).map { if (it.isISOControl()) ' ' else it }.joinToString("")
+                val position = if (latE6 == Int.MIN_VALUE || lonE6 == Int.MIN_VALUE) {
+                    null
+                } else {
+                    val lat = latE6 / 1_000_000.0
+                    val lon = lonE6 / 1_000_000.0
+                    if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
+                    Position(lat, lon, fixTime, accuracy.takeIf { it != UNKNOWN_SHORT })
+                }
+                Message.Alert(alertId, sent, sequence, status, preset, text, position, battery.takeIf { it in 0..100 })
+            }
             else -> null
         }
+    }
+
+    /** Kürzt [text] auf höchstens [maxBytes] UTF-8-Bytes, ohne ein Zeichen zu zerteilen. */
+    fun truncateUtf8(text: String, maxBytes: Int): String {
+        var bytes = 0
+        var end = 0
+        while (end < text.length) {
+            val cp = text.codePointAt(end)
+            val size = String(Character.toChars(cp)).toByteArray(Charsets.UTF_8).size
+            if (bytes + size > maxBytes) break
+            bytes += size
+            end += Character.charCount(cp)
+        }
+        return text.substring(0, end)
     }
 
     private fun aad(header: ByteArray): ByteArray = PREFIX.toByteArray(Charsets.US_ASCII) + header
@@ -219,6 +302,7 @@ object SmsLocationProtocol {
         fun byte(v: Int) { data[pos++] = v.toByte() }
         fun short(v: Int) { byte(v ushr 8); byte(v) }
         fun int(v: Int) { short(v ushr 16); short(v) }
+        fun bytes(v: ByteArray) { v.copyInto(data, pos); pos += v.size }
     }
 
     private class Reader(private val data: ByteArray) {
@@ -227,6 +311,7 @@ object SmsLocationProtocol {
         fun short(): Int = (byte() shl 8) or byte()
         fun int(): Int = (short() shl 16) or short()
         fun unsignedInt(): Long = int().toLong() and 0xFFFFFFFFL
+        fun bytes(n: Int): ByteArray = data.copyOfRange(pos, pos + n).also { pos += n }
     }
 }
 

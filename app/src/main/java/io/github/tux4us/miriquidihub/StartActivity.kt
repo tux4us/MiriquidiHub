@@ -5,12 +5,18 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
+import android.graphics.Typeface
+import android.view.View
+import android.view.ViewGroup
 import android.widget.GridLayout
+import android.widget.LinearLayout
+import androidx.core.content.ContextCompat
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import io.github.tux4us.miriquidihub.databinding.ActivityStartBinding
 import io.github.tux4us.miriquidihub.databinding.ItemStartTileBinding
+import io.github.tux4us.miriquidihub.sms.SosDialog
 
 class StartActivity : AppCompatActivity() {
     private lateinit var binding: ActivityStartBinding
@@ -54,12 +60,13 @@ class StartActivity : AppCompatActivity() {
             item.tileIcon.setImageResource(tile.icon)
             item.tileTitle.setText(tile.title)
             item.root.setOnClickListener { startActivity(Intent(this, tile.target)) }
+            val view = if (tile.target == LocationShareActivity::class.java) locationAndSosRow(grid, item) else item.root
             // Spalten teilen sich die Breite gleichmäßig, Kacheln einer Zeile werden auf gleiche Höhe gestreckt
-            (item.root.layoutParams as GridLayout.LayoutParams).apply {
+            (view.layoutParams as GridLayout.LayoutParams).apply {
                 columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1, GridLayout.FILL, 1f)
                 rowSpec = GridLayout.spec(GridLayout.UNDEFINED, 1, GridLayout.FILL)
             }
-            grid.addView(item.root)
+            grid.addView(view)
         }
 
         binding.btnNavDonate.apply {
@@ -68,6 +75,38 @@ class StartActivity : AppCompatActivity() {
             root.setOnClickListener { DonationDialog.show(this@StartActivity) }
         }
     }
+
+    /**
+     * Ein Rasterfeld mit zwei Kacheln nebeneinander: „Ortung“ (halbe Breite) und die rote SOS-Kachel.
+     * Die Kachel „Ortung“ bleibt die bereits aufgebaute [location]; das Feld nimmt den Platz im Raster ein.
+     */
+    private fun locationAndSosRow(grid: GridLayout, location: ItemStartTileBinding): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = GridLayout.LayoutParams()
+            // Beide Kacheln gleich hoch, auch wenn eine Schrift umbricht
+            isBaselineAligned = false
+        }
+        val sos = ItemStartTileBinding.inflate(layoutInflater, row, false)
+        sos.tileIcon.setImageResource(R.drawable.ic_sos)
+        sos.tileTitle.setText(R.string.sos_tile_title)
+        sos.tileTitle.setTypeface(sos.tileTitle.typeface, Typeface.BOLD)
+        sos.tileContent.setPadding(dp(12), dp(12), dp(12), dp(12))
+        sos.root.setCardBackgroundColor(ContextCompat.getColor(this, R.color.gl_sos_fill))
+        sos.root.strokeColor = ContextCompat.getColor(this, R.color.gl_sos_stroke)
+        sos.root.contentDescription = getString(R.string.sos_tile_description)
+        sos.root.setOnClickListener { SosDialog.show(this) }
+        location.tileContent.setPadding(dp(12), dp(12), dp(12), dp(12))
+        for (tile in listOf(location, sos)) {
+            tile.root.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                setMargins(dp(6), dp(6), dp(6), dp(6))
+            }
+            row.addView(tile.root)
+        }
+        return row
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     private companion object {
         /** Mindestbreite einer Kachel bei Standardschrift; Richtwerte: Handy hochkant 1, quer 2–3, Tablet 3–4 Spalten. */

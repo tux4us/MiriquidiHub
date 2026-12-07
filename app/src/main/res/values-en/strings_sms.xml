@@ -39,7 +39,7 @@
     <string name="smsloc_allow_locate_consent">This device may request my location by SMS at any time. The reply is sent automatically without asking.</string>
     <string name="smsloc_check_number">Please check the number: replies are only sent to this number.</string>
     <string name="smsloc_code_title">Pairing code for %1$s</string>
-    <string name="smsloc_code_info">Scan or type this on the other device. The code is the secret key: only pass it on in person or through a trusted channel. Pairing is complete once the other device has accepted it. Then send a test request from both devices.</string>
+    <string name="smsloc_code_info">Scan or type this on the other device. The code is the secret key: only pass it on in person or through a trusted channel. The code is valid for exactly one device: create a new pairing for every additional device. It is no longer shown once the other device has sent its first message. Pairing is complete once the other device has accepted it. Then send a test request from both devices.</string>
     <string name="smsloc_code_text">Code:\n%1$s\n\nYour number:\n%2$s</string>
     <string name="smsloc_qr_description">Pairing QR code</string>
     <string name="smsloc_scan_prompt">Scan the pairing QR code of the other device</string>
@@ -86,6 +86,8 @@
     <string name="smsloc_show_log">Show log</string>
     <string name="smsloc_log_empty">No entries yet.</string>
     <string name="smsloc_log_request_received">Location request from %1$s accepted.</string>
+    <string name="smsloc_log_foreign_number">Message using the key of pairing %1$s discarded: sent from a different number (%2$s).</string>
+    <string name="smsloc_notify_foreign_number">A message using the key of pairing %1$s came from a different number and was discarded. To change the number: pairing menu. If in doubt, delete the pairing and pair again.</string>
     <string name="smsloc_log_denied">Request from %1$s refused (sharing off).</string>
     <string name="smsloc_log_expired">Request from %1$s discarded: older than 24 hours or wrong device clock.</string>
     <string name="smsloc_log_replay">Request from %1$s discarded: already answered.</string>

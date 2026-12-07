@@ -23,6 +23,12 @@ object SmsLocationTexts {
         }
     }
 
+    /** Rufnummer für das Protokoll: nur die letzten drei Ziffern. */
+    fun maskNumber(number: String): String {
+        val digits = number.filter { it.isDigit() }
+        return if (digits.length <= 3) "***" else "***" + digits.takeLast(3)
+    }
+
     fun coordinates(lat: Double, lon: Double): String = String.format(Locale.US, "%.6f, %.6f", lat, lon)
 
     fun positionDetails(context: Context, p: ReceivedPosition): String {

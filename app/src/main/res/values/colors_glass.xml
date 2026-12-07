@@ -48,6 +48,9 @@
     <color name="gl_danger_fill">#8014181F</color>
     <color name="gl_danger_stroke">#E6F0786C</color>
     <color name="gl_danger_ripple">#3DF0786C</color>
+    <!-- SOS-Kachel der Startseite: rotes Glas, deutlich stärker gefärbt als die Danger-Rolle -->
+    <color name="gl_sos_fill">#A6B3261E</color>
+    <color name="gl_sos_stroke">#F2FF8A80</color>
     <color name="gl_info">#64B5F6</color>
     <color name="gl_info_fill">#8014181F</color>
     <color name="gl_info_stroke">#E664B5F6</color>

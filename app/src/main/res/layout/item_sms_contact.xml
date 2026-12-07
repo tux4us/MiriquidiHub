@@ -49,6 +49,50 @@
                 app:tint="?attr/colorPrimary" />
         </LinearLayout>
 
+        <LinearLayout
+            android:id="@+id/sosAlertBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@color/gl_sos_fill"
+            android:orientation="vertical"
+            android:padding="10dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvSosAlert"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/rd_text_primary"
+                android:textIsSelectable="true"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <io.github.tux4us.miriquidihub.GlassButton
+                    android:id="@+id/btnSosCall"
+                    style="@style/Widget.App.Button.Danger"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:text="@string/smsloc_sos_call" />
+
+                <io.github.tux4us.miriquidihub.GlassButton
+                    android:id="@+id/btnSosDismiss"
+                    style="@style/Widget.App.Button.Outlined"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:text="@string/smsloc_sos_dismiss" />
+            </LinearLayout>
+        </LinearLayout>
+
         <TextView
             android:id="@+id/tvContactState"
             android:layout_width="match_parent"

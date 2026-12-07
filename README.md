@@ -19,6 +19,7 @@ MiriquidiHub bündelt Werkzeuge zur Diagnose und Dokumentation von Android-Gerä
 - 🗄️ **Dateimanager** - Lokale Dateien verwalten sowie Netzwerkspeicher per WebDAV, Nextcloud und SMB (auch über http im Heimnetz)
 - 📍 **Ortung** - Standortfreigabe über einen eigenen WebDAV-Speicher, optional Ende-zu-Ende-verschlüsselt
 - 📨 **SMS-Ortung** - Standortabfrage zwischen gekoppelten Geräten per verschlüsselter SMS, ohne Internet
+- 🚨 **SOS** - Notfall-Button auf der Startseite: sendet Standort und Kurztext per SMS an den SOS-Kontakt
 - 🧰 **Werkzeuge** - Akku-Monitor, Live-Monitor, Sensor-Explorer, Sicherheitscheck, Berechtigungsübersicht, App-Inventar, WLAN-Analyse, Fehlerbericht-Assistent, Protokoll-Export, Berichtsvergleich
 - ⚡ **Schnellzugriff** - Kacheln für die Schnelleinstellungen, Status-Widget, App-Shortcuts
 
@@ -191,8 +192,17 @@ Sind SMS- oder Standortrechte ausgegraut: App-Info → Menü (⋮) → „Einges
 - AES-256-GCM, Schlüssel je Kopplung und Senderichtung, abgeleitet per HMAC-SHA256 aus einem zufälligen 128-Bit-Geheimnis. Der Netzbetreiber sieht weiterhin Rufnummern, Zeitpunkte und Zellinformationen.
 - Antworten gehen nur an die gespeicherte Rufnummer. Beantwortete Anfragen werden nicht erneut beantwortet; Anfragen sind 24 Stunden gültig; höchstens eine Antwort pro Minute und 6 pro Stunde je Kopplung.
 - Jede Anfrage eines freigegebenen Geräts wird ohne Rückfrage beantwortet. Das georte Gerät zeigt eine Benachrichtigung (sofern erlaubt) und führt ein Protokoll. Die Freigabe ist je Kopplung abschaltbar.
+- Ein Code gilt für genau ein Gerät: Nachrichten mit dem Schlüssel einer Kopplung von einer anderen Rufnummer als der gespeicherten werden verworfen (Vergleich der letzten 9 Ziffern) und im Protokoll vermerkt. Beim Einladenden wird der Code nicht mehr angezeigt, sobald der Partner die erste gültige Nachricht gesendet hat. Ein weiteres Gerät braucht eine eigene Kopplung.
 - Wer den Kopplungscode kennt, besitzt den Schlüssel der Kopplung. Bei Verdacht auf beiden Geräten löschen und neu koppeln.
 - Die Kopplungsdaten sind vom Backup ausgenommen. Nach Gerätewechsel oder Neuinstallation muss neu gekoppelt werden.
+
+**SOS-Button (Startseite, neben „Ortung“)**
+1. In der SMS-Ortung im Menü einer Kopplung „Als SOS-Kontakt festlegen“ wählen. Mehrere SOS-Kontakte sind möglich.
+2. SOS antippen, Vorlage wählen oder Zusatztext eingeben (höchstens 56 Byte), „SOS senden“. Nach 5 Sekunden Countdown wird gesendet; „Abbrechen“ verhindert das.
+3. Je SOS-Kontakt folgt sofort eine verschlüsselte SMS mit dem besten bekannten Standort. Ist dieser nicht aktuell, folgt eine zweite SMS, sobald ein neuer Standort vorliegt (Wartezeit höchstens 5 Minuten). Fehlgeschlagene Sendungen werden bis zu 20 Minuten wiederholt.
+4. Optional (Standard: aus) sendet die App zusätzlich eine lesbare Klartext-SMS mit Text, Koordinaten und Kartenlink. Sie wird auch ohne MiriquidiHub verstanden, ist aber unverschlüsselt. Je Kontakt entstehen ohne Klartext bis zu 2 SMS, mit Klartext bis zu 4 (oder mehr, wenn die Klartext-SMS lang ist).
+5. Der Empfänger erhält eine hochpriorisierte Benachrichtigung (auch auf dem Sperrbildschirm) mit „Navigation“ und „Anrufen“. Die Meldung erscheint zusätzlich in der Kopplungskarte. Eine SOS-Meldung wird unabhängig von der Freigabe „darf meinen Standort abfragen“ angezeigt, aber nur von gekoppelten Geräten und nur einmal je Meldung (24 Stunden gültig).
+SOS ruft keinen Notruf (112) an.
 
 **Grenzen:** Das gesuchte Gerät braucht Strom, Mobilfunkempfang, eine SMS-fähige SIM und eingeschaltete Standortermittlung. Nach einem Neustart antwortet es erst, nachdem es einmal entsperrt wurde. Nach „Beenden erzwingen“ muss die App einmal geöffnet werden. GPS kann im Wald oder in Gebäuden lange dauern oder ausfallen. Energiesparfunktionen einzelner Hersteller können die Antwort verzögern oder verhindern. SMS-Zustellung ist nicht garantiert. Die Funktion ersetzt keinen Notruf (112).
 

@@ -24,11 +24,10 @@ class SmsLocationReceiver : BroadcastReceiver() {
         val parts = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
         val bodies = parts.filterNotNull()
             .groupBy { it.originatingAddress.orEmpty() }
-            .values
-            .map { group -> group.joinToString("") { it.messageBody.orEmpty() } }
+            .map { (address, group) -> address to group.joinToString("") { it.messageBody.orEmpty() } }
         val subscriptionId = subscriptionId(intent)
-        bodies.filter { SmsLocationProtocol.looksLikeMessage(it) }
-            .forEach { handle(context.applicationContext, it, subscriptionId) }
+        bodies.filter { SmsLocationProtocol.looksLikeMessage(it.second) }
+            .forEach { handle(context.applicationContext, it.second, it.first, subscriptionId) }
     }
 
     private fun subscriptionId(intent: Intent): Int {
@@ -37,15 +36,28 @@ class SmsLocationReceiver : BroadcastReceiver() {
         else intent.getIntExtra("subscription", SmsSender.NO_SUBSCRIPTION)
     }
 
-    private fun handle(context: Context, body: String, subscriptionId: Int) {
+    private fun handle(context: Context, body: String, address: String, subscriptionId: Int) {
         val pairId = SmsLocationProtocol.peekPairId(body) ?: return
         val store = SmsLocationStore(context)
         val contact = store.contact(pairId) ?: return
         val secret = contact.secretBytes() ?: return
-        when (val message = SmsLocationProtocol.decode(body, secret, contact.ownRole().peer)) {
+        val message = SmsLocationProtocol.decode(body, secret, contact.ownRole().peer)
+        if (message == null) {
+            Log.w(TAG, "SMS mit bekannter Kennung nicht entschlüsselbar")
+            return
+        }
+        // Ein Code gilt für genau ein Gerät: Nachrichten mit dem Schlüssel dieser Kopplung von einer anderen
+        // Rufnummer (zweites Gerät mit demselben Code, geänderte Nummer) werden nicht verarbeitet.
+        if (!SmsLocationRules.sameNumber(address, contact.number)) {
+            store.log(context.getString(R.string.smsloc_log_foreign_number, contact.name, SmsLocationTexts.maskNumber(address)))
+            SmsLocationNotifications.event(context, contact, context.getString(R.string.smsloc_notify_foreign_number, contact.name))
+            return
+        }
+        store.markCodeUsed(contact.pairId)
+        when (message) {
             is SmsLocationProtocol.Message.Request -> handleRequest(context, store, contact, message, subscriptionId)
             is SmsLocationProtocol.Message.Response -> handleResponse(context, store, contact, message)
-            null -> Log.w(TAG, "SMS mit bekannter Kennung nicht entschlüsselbar")
+            is SmsLocationProtocol.Message.Alert -> handleAlert(context, store, contact, message)
         }
     }
 
@@ -171,6 +183,53 @@ class SmsLocationReceiver : BroadcastReceiver() {
         val text = SmsLocationTexts.responseSummary(context, updated.name, response)
         store.log(text)
         SmsLocationNotifications.response(context, updated, text, if (positionUpdated) updated.lastPosition else null)
+    }
+
+    /**
+     * SOS-Meldung eines gekoppelten Geräts. Sie wird unabhängig von der Freigabe „darf meinen Standort
+     * abfragen“ angezeigt, weil sie vom Absender selbst ausgelöst wurde.
+     */
+    private fun handleAlert(
+        context: Context, store: SmsLocationStore, contact: SmsContact, alert: SmsLocationProtocol.Message.Alert
+    ) {
+        val now = System.currentTimeMillis() / 1000
+        when (store.acceptAlert(contact.pairId, alert.alertId, alert.sequence, alert.sentAtSeconds, now)) {
+            SmsLocationRules.AlertVerdict.EXPIRED -> {
+                store.log(context.getString(R.string.smsloc_log_sos_expired, contact.name))
+                return
+            }
+            SmsLocationRules.AlertVerdict.REPLAY -> {
+                store.log(context.getString(R.string.smsloc_log_sos_replay, contact.name))
+                return
+            }
+            SmsLocationRules.AlertVerdict.ACCEPT -> Unit
+        }
+        var shown: ReceivedAlert? = null
+        val updated = store.update(contact.pairId) { current ->
+            val position = alert.position
+            val replacePosition = position != null && SmsLocationRules.shouldReplacePosition(
+                current.lastPosition?.fixTimeSeconds, position.fixTimeSeconds
+            )
+            val stored = if (position != null && replacePosition) {
+                ReceivedPosition(
+                    position.lat, position.lon, position.fixTimeSeconds, position.accuracyMeters,
+                    alert.batteryPercent, alert.status.name, now
+                )
+            } else {
+                current.lastPosition
+            }
+            // Eine verspätet zugestellte Meldung zu einer älteren Auslösung ersetzt keine neuere.
+            val old = current.lastAlert
+            val newer = old == null || old.alertId == alert.alertId || old.sentAtSeconds <= alert.sentAtSeconds
+            shown = if (newer) {
+                ReceivedAlert(alert.alertId, alert.sequence, alert.sentAtSeconds, now, alert.preset, alert.text, alert.status.name)
+            } else {
+                old
+            }
+            current.copy(lastPosition = stored, lastAlert = shown)
+        } ?: return
+        store.log(context.getString(R.string.smsloc_log_sos_received, updated.name))
+        shown?.let { SmsLocationNotifications.sos(context, updated, it, updated.lastPosition) }
     }
 
     private companion object {

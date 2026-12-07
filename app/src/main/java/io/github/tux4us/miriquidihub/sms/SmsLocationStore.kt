@@ -20,7 +20,14 @@ data class SmsContact(
     val answered: List<SmsLocationRules.Seen>? = null,
     /** Letzter Zustand einer eigenen Anfrage als [RequestState]-Name. */
     val requestState: String? = null,
-    val requestStateAt: Long = 0
+    val requestStateAt: Long = 0,
+    /** SOS-Meldungen gehen an alle Kopplungen, bei denen das gesetzt ist. */
+    val sosFavorite: Boolean = false,
+    /** Zuletzt empfangene, noch nicht ausgeblendete SOS-Meldung dieses Geräts. */
+    val lastAlert: ReceivedAlert? = null,
+    val seenAlerts: List<SmsLocationRules.SeenAlert>? = null,
+    /** Einladender: Der Code wurde vom Partner benutzt (erste gültige SMS empfangen) und wird nicht mehr angezeigt. */
+    val codeUsed: Boolean = false
 ) {
     fun ownRole(): SmsLocationProtocol.Role = SmsLocationProtocol.Role.valueOf(role)
 
@@ -40,6 +47,16 @@ data class ReceivedPosition(
     val batteryPercent: Int?,
     val status: String,
     val receivedAtSeconds: Long
+)
+
+data class ReceivedAlert(
+    val alertId: Int,
+    val sequence: Int,
+    val sentAtSeconds: Long,
+    val receivedAtSeconds: Long,
+    val preset: Int,
+    val text: String,
+    val status: String
 )
 
 enum class RequestState {
@@ -76,7 +93,9 @@ class SmsLocationStore(context: Context) {
             // Wird derselbe Code erneut übernommen, bleiben Verlauf und Wiederholungsschutz erhalten.
             val old = list.firstOrNull { it.pairId == contact.pairId }
             val merged = contact.copy(
-                lastPosition = old?.lastPosition, pending = old?.pending, answered = old?.answered
+                lastPosition = old?.lastPosition, pending = old?.pending, answered = old?.answered,
+                sosFavorite = old?.sosFavorite ?: false, lastAlert = old?.lastAlert, seenAlerts = old?.seenAlerts,
+                codeUsed = old?.codeUsed ?: false
             )
             writeContacts(list.filter { it.pairId != contact.pairId } + merged)
             merged
@@ -122,6 +141,45 @@ class SmsLocationStore(context: Context) {
             return verdict
         }
     }
+
+    /** Wie [acceptRequest] für eingehende SOS-Meldungen: prüfen und bei Annahme in einem Schritt vormerken. */
+    fun acceptAlert(
+        pairId: String, alertId: Int, sequence: Int, sentAtSeconds: Long, nowSeconds: Long
+    ): SmsLocationRules.AlertVerdict {
+        synchronized(LOCK) {
+            val list = readContacts().toMutableList()
+            val index = list.indexOfFirst { it.pairId == pairId }
+            if (index < 0) return SmsLocationRules.AlertVerdict.EXPIRED
+            val seen = SmsLocationRules.pruneSeenAlerts(list[index].seenAlerts.orEmpty(), nowSeconds)
+            val verdict = SmsLocationRules.checkAlert(alertId, sequence, sentAtSeconds, nowSeconds, seen)
+            if (verdict == SmsLocationRules.AlertVerdict.ACCEPT) {
+                list[index] = list[index].copy(
+                    seenAlerts = seen + SmsLocationRules.SeenAlert(alertId, sequence, sentAtSeconds, nowSeconds)
+                )
+                writeContacts(list)
+            }
+            return verdict
+        }
+    }
+
+    /** Der Partner hat den Code benutzt: Der Code wird danach nicht mehr angezeigt. */
+    fun markCodeUsed(pairId: String) {
+        val contact = contact(pairId) ?: return
+        if (contact.codeUsed || contact.ownRole() != SmsLocationProtocol.Role.INVITER) return
+        update(pairId) { it.copy(codeUsed = true) }
+    }
+
+    fun sosContacts(): List<SmsContact> = contacts().filter { it.sosFavorite }
+
+    /** Nummer der zuletzt gewählten SOS-Vorlage (0 = keine). */
+    var sosPreset: Int
+        get() = prefs.getInt(KEY_SOS_PRESET, 1)
+        set(value) = prefs.edit().putInt(KEY_SOS_PRESET, value).apply()
+
+    /** Zusätzlich eine lesbare, unverschlüsselte Klartext-SMS senden. Standard: aus. */
+    var sosPlainSms: Boolean
+        get() = prefs.getBoolean(KEY_SOS_PLAIN, false)
+        set(value) = prefs.edit().putBoolean(KEY_SOS_PLAIN, value).apply()
 
     fun log(text: String) {
         synchronized(LOCK) {
@@ -174,6 +232,8 @@ class SmsLocationStore(context: Context) {
         private const val FILE = "sms_location"
         private const val KEY_CONTACTS = "contacts"
         private const val KEY_LOG = "log"
+        private const val KEY_SOS_PRESET = "sos_preset"
+        private const val KEY_SOS_PLAIN = "sos_plain"
         private const val KEY_OWN_NAME = "own_name"
         private const val KEY_OWN_NUMBER = "own_number"
         private const val MAX_LOG = 100

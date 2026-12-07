@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sos_tile_title">SOS</string>
+    <string name="sos_tile_description">SOS: send location by SMS to the SOS contact</string>
+
+    <string name="smsloc_sos_title">Send SOS</string>
+    <string name="smsloc_sos_recipients">Recipients: %1$s</string>
+    <string name="smsloc_sos_no_template">No template</string>
+    <string name="smsloc_sos_free_text">Additional text (optional)</string>
+    <string name="smsloc_sos_counter">%1$d of %2$d bytes</string>
+    <string name="smsloc_sos_plain_checkbox">Also send a readable plain-text SMS</string>
+    <string name="smsloc_sos_cost_hint">The plain-text SMS contains the text, coordinates and a map link unencrypted. It is understood without the app. Up to 2 encrypted SMS are sent per contact (first message and update). The plain-text SMS doubles that, and a plain-text SMS may consist of several parts depending on length. Costs may apply.</string>
+    <string name="smsloc_sos_send">Send SOS</string>
+    <string name="smsloc_sos_countdown">Sending SOS in %1$d s.</string>
+    <string name="smsloc_sos_abort">Cancel</string>
+    <string name="smsloc_sos_aborted">SOS cancelled. Nothing was sent.</string>
+    <string name="smsloc_sos_started">SOS handed over for %1$d contact(s). Sending continues in the background.</string>
+    <string name="smsloc_sos_no_contact">No SOS contact is set. Pair a device in SMS location and choose “Set as SOS contact” in the pairing menu.</string>
+    <string name="smsloc_sos_no_permission">SOS needs the SMS permissions. They can be granted in SMS location.</string>
+    <string name="smsloc_sos_open_settings">Open SMS location</string>
+
+    <string name="smsloc_sos_preset_1">Emergency! I need help.</string>
+    <string name="smsloc_sos_preset_2">Accident. Please call for help immediately.</string>
+    <string name="smsloc_sos_preset_3">I am injured and cannot continue.</string>
+    <string name="smsloc_sos_preset_4">I am lost.</string>
+    <string name="smsloc_sos_preset_5">Vehicle breakdown or accident. Help needed.</string>
+    <string name="smsloc_sos_preset_6">I feel threatened. Please alert the police.</string>
+
+    <string name="smsloc_sos_plain_head">SOS from %1$s: %2$s</string>
+    <string name="smsloc_sos_plain_pos_fresh">Location (measured %1$s): %2$s</string>
+    <string name="smsloc_sos_plain_pos_old">Last known location (measured %1$s): %2$s</string>
+    <string name="smsloc_sos_plain_pos_wait">Location is being determined, an update will follow.</string>
+    <string name="smsloc_sos_plain_pos_none">Location not available.</string>
+    <string name="smsloc_sos_plain_battery">Battery %1$d %%</string>
+
+    <string name="smsloc_channel_sos">SOS messages</string>
+    <string name="smsloc_notify_sos_title">SOS from %1$s</string>
+    <string name="smsloc_sos_call">Call</string>
+    <string name="smsloc_sos_dismiss">Dismiss</string>
+    <string name="smsloc_sos_position_pending">Location is being determined, an update will follow.</string>
+    <string name="smsloc_sos_no_position">No location transmitted.</string>
+    <string name="smsloc_sos_banner">SOS received (%1$s)\n%2$s</string>
+    <string name="smsloc_sos_marker">🚨 %1$s</string>
+    <string name="smsloc_sos_set">Set as SOS contact</string>
+    <string name="smsloc_sos_unset">Remove as SOS contact</string>
+    <string name="smsloc_sos_service_running">Sending SOS message</string>
+
+    <string name="smsloc_log_sos_started">SOS to %1$s started</string>
+    <string name="smsloc_log_sos_handed">SOS to %1$s handed to the system</string>
+    <string name="smsloc_log_sos_sent">SOS to %1$s sent</string>
+    <string name="smsloc_log_sos_handed_over">SOS to %1$s handed to the system</string>
+    <string name="smsloc_log_sos_failed">SOS to %1$s not sent</string>
+    <string name="smsloc_log_sos_no_fix">SOS to %1$s: no new location, no update</string>
+    <string name="smsloc_log_sos_received">SOS received from %1$s</string>
+    <string name="smsloc_log_sos_expired">SOS from %1$s discarded (too old or clock wrong)</string>
+    <string name="smsloc_log_sos_replay">SOS from %1$s discarded (already received)</string>
+</resources>

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Startseite -->
+    <string name="sos_tile_title">SOS</string>
+    <string name="sos_tile_description">SOS: Standort per SMS an den SOS-Kontakt senden</string>
+
+    <!-- Dialog -->
+    <string name="smsloc_sos_title">SOS senden</string>
+    <string name="smsloc_sos_recipients">Empfänger: %1$s</string>
+    <string name="smsloc_sos_no_template">Keine Vorlage</string>
+    <string name="smsloc_sos_free_text">Zusatztext (optional)</string>
+    <string name="smsloc_sos_counter">%1$d von %2$d Bytes</string>
+    <string name="smsloc_sos_plain_checkbox">Zusätzlich lesbare Klartext-SMS senden</string>
+    <string name="smsloc_sos_cost_hint">Die Klartext-SMS enthält Text, Koordinaten und einen Kartenlink unverschlüsselt. Sie wird auch ohne die App verstanden. Je Kontakt werden bis zu 2 verschlüsselte SMS gesendet (Erstmeldung und Aktualisierung). Mit Klartext-SMS verdoppelt sich das; eine Klartext-SMS kann je nach Länge aus mehreren Teilen bestehen. Es können Kosten entstehen.</string>
+    <string name="smsloc_sos_send">SOS senden</string>
+    <string name="smsloc_sos_countdown">SOS wird in %1$d s gesendet.</string>
+    <string name="smsloc_sos_abort">Abbrechen</string>
+    <string name="smsloc_sos_aborted">SOS abgebrochen. Es wurde nichts gesendet.</string>
+    <string name="smsloc_sos_started">SOS an %1$d Kontakt(e) übergeben. Der Versand läuft im Hintergrund.</string>
+    <string name="smsloc_sos_no_contact">Es ist kein SOS-Kontakt festgelegt. Koppeln Sie in der SMS-Ortung ein Gerät und wählen Sie im Menü der Kopplung „Als SOS-Kontakt festlegen“.</string>
+    <string name="smsloc_sos_no_permission">Für SOS sind die SMS-Berechtigungen nötig. Sie können in der SMS-Ortung erteilt werden.</string>
+    <string name="smsloc_sos_open_settings">SMS-Ortung öffnen</string>
+
+    <!-- Vorlagen: Nummer wird übertragen, der Empfänger zeigt den Text in seiner Sprache -->
+    <string name="smsloc_sos_preset_1">Notfall! Ich brauche Hilfe.</string>
+    <string name="smsloc_sos_preset_2">Unfall. Bitte sofort Hilfe rufen.</string>
+    <string name="smsloc_sos_preset_3">Ich bin verletzt und komme nicht weiter.</string>
+    <string name="smsloc_sos_preset_4">Ich habe mich verirrt.</string>
+    <string name="smsloc_sos_preset_5">Panne oder Unfall mit dem Fahrzeug. Hilfe nötig.</string>
+    <string name="smsloc_sos_preset_6">Ich fühle mich bedroht. Bitte Polizei verständigen.</string>
+
+    <!-- Klartext-SMS -->
+    <string name="smsloc_sos_plain_head">SOS von %1$s: %2$s</string>
+    <string name="smsloc_sos_plain_pos_fresh">Standort (Messung %1$s): %2$s</string>
+    <string name="smsloc_sos_plain_pos_old">Letzter bekannter Standort (Messung %1$s): %2$s</string>
+    <string name="smsloc_sos_plain_pos_wait">Standort wird ermittelt, Aktualisierung folgt.</string>
+    <string name="smsloc_sos_plain_pos_none">Standort nicht verfügbar.</string>
+    <string name="smsloc_sos_plain_battery">Akku %1$d %%</string>
+
+    <!-- Empfang -->
+    <string name="smsloc_channel_sos">SOS-Meldungen</string>
+    <string name="smsloc_notify_sos_title">SOS von %1$s</string>
+    <string name="smsloc_sos_call">Anrufen</string>
+    <string name="smsloc_sos_dismiss">Ausblenden</string>
+    <string name="smsloc_sos_position_pending">Standort wird ermittelt, Aktualisierung folgt.</string>
+    <string name="smsloc_sos_no_position">Kein Standort übermittelt.</string>
+    <string name="smsloc_sos_banner">SOS empfangen (%1$s)\n%2$s</string>
+    <string name="smsloc_sos_marker">🚨 %1$s</string>
+    <string name="smsloc_sos_set">Als SOS-Kontakt festlegen</string>
+    <string name="smsloc_sos_unset">Als SOS-Kontakt entfernen</string>
+    <string name="smsloc_sos_service_running">SOS-Meldung wird gesendet</string>
+
+    <!-- Protokoll -->
+    <string name="smsloc_log_sos_started">SOS an %1$s gestartet</string>
+    <string name="smsloc_log_sos_handed">SOS an %1$s an das System übergeben</string>
+    <string name="smsloc_log_sos_sent">SOS an %1$s gesendet</string>
+    <string name="smsloc_log_sos_handed_over">SOS an %1$s an das System übergeben</string>
+    <string name="smsloc_log_sos_failed">SOS an %1$s nicht gesendet</string>
+    <string name="smsloc_log_sos_no_fix">SOS an %1$s: kein neuer Standort, keine Aktualisierung</string>
+    <string name="smsloc_log_sos_received">SOS von %1$s empfangen</string>
+    <string name="smsloc_log_sos_expired">SOS von %1$s verworfen (zu alt oder Zeit falsch)</string>
+    <string name="smsloc_log_sos_replay">SOS von %1$s verworfen (bereits empfangen)</string>
+</resources>

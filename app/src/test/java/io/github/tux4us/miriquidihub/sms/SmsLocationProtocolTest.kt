@@ -6,6 +6,7 @@ import io.github.tux4us.miriquidihub.sms.SmsLocationProtocol.Role
 import io.github.tux4us.miriquidihub.sms.SmsLocationProtocol.Status
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -155,6 +156,75 @@ class SmsLocationProtocolTest {
         assertNull(PhoneNumbers.normalize("*100#"))
     }
 
+    private fun alert(text: String, position: Position? = Position(-45.123456, -120.654321, now - 20, 15)) =
+        Message.Alert(-2_000_000_000, now, 1, Status.LAST_KNOWN_MORE, 5, text, position, 3)
+
+    @Test
+    fun alert_roundTripWithAndWithoutPositionAndText() {
+        for (m in listOf(
+            alert("Bin am Bach, Bein verletzt"),
+            alert("", null),
+            alert("Ümläute ß €", Position(90.0, 180.0, now, null))
+        )) {
+            val sms = SmsLocationProtocol.encode(m, secret, Role.INVITER)
+            assertEquals(m, SmsLocationProtocol.decode(sms, secret, Role.INVITER))
+        }
+    }
+
+    @Test
+    fun alert_longestTextStillFitsIntoOneSms() {
+        for (text in listOf("a".repeat(56), "ä".repeat(28), "€".repeat(18) + "ab", "😀".repeat(14))) {
+            assertTrue(SmsLocationProtocol.truncateUtf8(text, 56).toByteArray().size <= 56)
+            val sms = SmsLocationProtocol.encode(alert(text), secret, Role.JOINER)
+            assertTrue("Länge ${sms.length}", sms.length <= 160)
+            assertEquals(
+                SmsLocationProtocol.truncateUtf8(text, 56),
+                (SmsLocationProtocol.decode(sms, secret, Role.JOINER) as Message.Alert).text
+            )
+        }
+    }
+
+    @Test
+    fun alert_overlongTextIsCutWithoutBreakingCharacters() {
+        val cut = SmsLocationProtocol.truncateUtf8("ä".repeat(40), 56)
+        assertEquals(28, cut.length)
+        val sms = SmsLocationProtocol.encode(alert("😀".repeat(30)), secret, Role.JOINER)
+        assertTrue(sms.length <= 160)
+        assertEquals("😀".repeat(14), (SmsLocationProtocol.decode(sms, secret, Role.JOINER) as Message.Alert).text)
+        assertEquals("", SmsLocationProtocol.truncateUtf8("😀", 3))
+    }
+
+    @Test
+    fun alert_rejectsWrongDirectionAndManipulation() {
+        val sms = SmsLocationProtocol.encode(alert("Hilfe"), secret, Role.INVITER)
+        assertNull(SmsLocationProtocol.decode(sms, secret, Role.JOINER))
+        val raw = Base64Url.decode(sms.removePrefix("MH1:"))!!
+        for (i in raw.indices) {
+            val changed = raw.copyOf().also { it[i] = (it[i].toInt() xor 1).toByte() }
+            assertNull(SmsLocationProtocol.decode("MH1:" + Base64Url.encode(changed), secret, Role.INVITER))
+        }
+    }
+
+    @Test
+    fun alert_controlCharactersBecomeSpaces() {
+        val sms = SmsLocationProtocol.encode(alert("a\nb\u0007c"), secret, Role.INVITER)
+        assertEquals("a b c", (SmsLocationProtocol.decode(sms, secret, Role.INVITER) as Message.Alert).text)
+    }
+
+    @Test
+    fun alertRules_expiryReplayAndSequences() {
+        val r = SmsLocationRules
+        val seen = listOf(SmsLocationRules.SeenAlert(5, 0, now, now))
+        assertEquals(SmsLocationRules.AlertVerdict.ACCEPT, r.checkAlert(5, 1, now, now, seen))
+        assertEquals(SmsLocationRules.AlertVerdict.REPLAY, r.checkAlert(5, 0, now, now + 10, seen))
+        assertEquals(SmsLocationRules.AlertVerdict.ACCEPT, r.checkAlert(6, 0, now, now, seen))
+        assertEquals(SmsLocationRules.AlertVerdict.EXPIRED, r.checkAlert(7, 0, now - r.MAX_REQUEST_AGE_S - 1, now, emptyList()))
+        assertEquals(SmsLocationRules.AlertVerdict.EXPIRED, r.checkAlert(7, 0, now + r.MAX_CLOCK_AHEAD_S + 1, now, emptyList()))
+        // Wiederholungsschutz hält über das gesamte Gültigkeitsfenster
+        val late = now + r.MAX_REQUEST_AGE_S
+        assertEquals(SmsLocationRules.AlertVerdict.REPLAY, r.checkAlert(5, 0, now, late, r.pruneSeenAlerts(seen, late)))
+    }
+
     @Test
     fun rules_expiryAndClockSkew() {
         val r = SmsLocationRules
@@ -194,5 +264,15 @@ class SmsLocationProtocolTest {
         assertTrue(SmsLocationRules.shouldReplacePosition(null, 1))
         assertTrue(!SmsLocationRules.shouldReplacePosition(100, 99))
         assertTrue(SmsLocationRules.shouldReplacePosition(100, 100))
+    }
+
+    @Test
+    fun sameNumberIgnoresFormatting() {
+        assertTrue(SmsLocationRules.sameNumber("+49 170 1234567", "0170/1234567"))
+        assertTrue(SmsLocationRules.sameNumber("0049-170-1234567", "+491701234567"))
+        assertFalse(SmsLocationRules.sameNumber("+49 170 1234567", "+49 170 1234568"))
+        assertFalse(SmsLocationRules.sameNumber("", "+491701234567"))
+        assertFalse(SmsLocationRules.sameNumber(null, "+491701234567"))
+        assertFalse(SmsLocationRules.sameNumber("12", "12345"))
     }
 }

@@ -39,7 +39,7 @@
     <string name="smsloc_allow_locate_consent">Dieses Gerät darf meinen Standort jederzeit per SMS abfragen. Die Antwort erfolgt automatisch, ohne Rückfrage.</string>
     <string name="smsloc_check_number">Bitte die Rufnummer prüfen: Antworten werden nur an diese Nummer gesendet.</string>
     <string name="smsloc_code_title">Kopplungscode für %1$s</string>
-    <string name="smsloc_code_info">Auf dem anderen Gerät scannen oder abtippen. Der Code ist der geheime Schlüssel: Nur direkt oder über einen vertrauenswürdigen Weg weitergeben. Die Kopplung ist erst vollständig, wenn das andere Gerät ihn übernommen hat. Danach auf beiden Geräten eine Testanfrage senden.</string>
+    <string name="smsloc_code_info">Auf dem anderen Gerät scannen oder abtippen. Der Code ist der geheime Schlüssel: Nur direkt oder über einen vertrauenswürdigen Weg weitergeben. Der Code gilt für genau ein Gerät: Für jedes weitere Gerät eine neue Kopplung erzeugen. Er wird nicht mehr angezeigt, sobald das andere Gerät die erste Nachricht gesendet hat. Die Kopplung ist erst vollständig, wenn das andere Gerät ihn übernommen hat. Danach auf beiden Geräten eine Testanfrage senden.</string>
     <string name="smsloc_code_text">Code:\n%1$s\n\nDeine Rufnummer:\n%2$s</string>
     <string name="smsloc_qr_description">QR-Code zur Kopplung</string>
     <string name="smsloc_scan_prompt">Kopplungs-QR-Code des anderen Geräts scannen</string>
@@ -86,6 +86,8 @@
     <string name="smsloc_show_log">Protokoll anzeigen</string>
     <string name="smsloc_log_empty">Noch keine Einträge.</string>
     <string name="smsloc_log_request_received">Standortanfrage von %1$s angenommen.</string>
+    <string name="smsloc_log_foreign_number">Nachricht mit dem Schlüssel der Kopplung %1$s von einer anderen Rufnummer (%2$s) verworfen.</string>
+    <string name="smsloc_notify_foreign_number">Eine Nachricht mit dem Schlüssel der Kopplung %1$s kam von einer anderen Rufnummer und wurde verworfen. Rufnummer ändern: Menü der Kopplung. Bei Verdacht Kopplung löschen und neu koppeln.</string>
     <string name="smsloc_log_denied">Anfrage von %1$s abgelehnt (Freigabe aus).</string>
     <string name="smsloc_log_expired">Anfrage von %1$s verworfen: älter als 24 Stunden oder Geräteuhr falsch.</string>
     <string name="smsloc_log_replay">Anfrage von %1$s verworfen: bereits beantwortet.</string>

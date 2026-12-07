@@ -33,6 +33,8 @@ object SmsSender {
         val handler = Handler(Looper.getMainLooper())
         val action = "$ACTION_SENT.${UUID.randomUUID()}"
         var done = false
+        var expected = 1
+        var delivered = 0
         lateinit var receiver: BroadcastReceiver
         lateinit var timeout: Runnable
 
@@ -50,19 +52,30 @@ object SmsSender {
 
         receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, intent: Intent) {
-                finish(resultCode == Activity.RESULT_OK)
+                if (resultCode != Activity.RESULT_OK) finish(false)
+                else if (++delivered >= expected) finish(true)
             }
         }
         timeout = Runnable { finish(null) }
 
         ContextCompat.registerReceiver(app, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
-        val sentIntent = PendingIntent.getBroadcast(
-            app, 0, Intent(action).setPackage(app.packageName),
-            PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
-        )
         handler.postDelayed(timeout, RESULT_TIMEOUT_MS)
         try {
-            smsManager(app, subscriptionId).sendTextMessage(number, null, text, sentIntent, null)
+            val manager = smsManager(app, subscriptionId)
+            val parts = manager.divideMessage(text)
+            // Je Teil ein eigener PendingIntent (eigener requestCode), sonst würde nur der erste ausgelöst.
+            val sentIntents = ArrayList<PendingIntent>(parts.size)
+            for (i in parts.indices) {
+                sentIntents.add(
+                    PendingIntent.getBroadcast(
+                        app, i, Intent(action).setPackage(app.packageName),
+                        PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                )
+            }
+            expected = parts.size
+            if (parts.size > 1) manager.sendMultipartTextMessage(number, null, parts, sentIntents, null)
+            else manager.sendTextMessage(number, null, text, sentIntents[0], null)
         } catch (e: Exception) {
             // SecurityException (Recht fehlt), IllegalArgumentException (Nummer) u. a.
             Log.e(TAG, "SMS-Versand fehlgeschlagen: ${e.javaClass.simpleName}")

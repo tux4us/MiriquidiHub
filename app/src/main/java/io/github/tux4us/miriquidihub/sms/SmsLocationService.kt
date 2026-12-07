@@ -27,7 +27,8 @@ import io.github.tux4us.miriquidihub.R
  */
 class SmsLocationService : Service() {
 
-    private data class Job(val pairId: String, val requestId: Int, val subscriptionId: Int)
+    /** [alert] ist gesetzt, wenn es eine selbst ausgelöste SOS-Meldung ist ([requestId] ist dann die alertId). */
+    private data class Job(val pairId: String, val requestId: Int, val subscriptionId: Int, val alert: SosAlert? = null)
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var store: SmsLocationStore
@@ -76,13 +77,15 @@ class SmsLocationService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
-        if (!enterForeground()) {
+        val isAlert = intent?.hasExtra(EXTRA_ALERT_PRESET) == true
+        if (!enterForeground(isAlert)) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
         val pairId = intent?.getStringExtra(EXTRA_PAIR_ID)
         val contact = pairId?.let { store.contact(it) }
-        if (intent == null || pairId == null || contact == null || !contact.allowLocate) {
+        // Eine SOS-Meldung sendet der Nutzer selbst; sie hängt nicht von der Freigabe „darf mich orten“ ab.
+        if (intent == null || pairId == null || contact == null || (!isAlert && !contact.allowLocate)) {
             stopIfIdle()
             return START_NOT_STICKY
         }
@@ -91,15 +94,21 @@ class SmsLocationService : Service() {
             Job(
                 pairId,
                 intent.getIntExtra(EXTRA_REQUEST_ID, 0),
-                intent.getIntExtra(EXTRA_SUBSCRIPTION_ID, SmsSender.NO_SUBSCRIPTION)
+                intent.getIntExtra(EXTRA_SUBSCRIPTION_ID, SmsSender.NO_SUBSCRIPTION),
+                if (!isAlert) null else SosAlert(
+                    preset = intent.getIntExtra(EXTRA_ALERT_PRESET, 0),
+                    text = intent.getStringExtra(EXTRA_ALERT_TEXT).orEmpty(),
+                    plain = intent.getBooleanExtra(EXTRA_ALERT_PLAIN, false),
+                    senderName = intent.getStringExtra(EXTRA_ALERT_SENDER).orEmpty()
+                )
             )
         )
         // Wird der Prozess beendet, stellt das System die offene Anfrage erneut zu.
         return START_REDELIVER_INTENT
     }
 
-    private fun enterForeground(): Boolean = try {
-        val notification = SmsLocationNotifications.service(this)
+    private fun enterForeground(sos: Boolean): Boolean = try {
+        val notification = SmsLocationNotifications.service(this, sos)
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
         ServiceCompat.startForeground(this, SmsLocationNotifications.SERVICE_ID, notification, type)
         true
@@ -118,6 +127,10 @@ class SmsLocationService : Service() {
     }
 
     private fun process(job: Job) {
+        if (job.alert != null) {
+            processAlert(job)
+            return
+        }
         val last = DeviceState.lastKnownLocation(this)
         if (!DeviceState.locationEnabled(this)) {
             reply(job, SmsLocationProtocol.Status.LOCATION_OFF, last)
@@ -140,9 +153,62 @@ class SmsLocationService : Service() {
         if (last != null) reply(job, SmsLocationProtocol.Status.LAST_KNOWN_MORE, last)
     }
 
+    /**
+     * SOS: sofort eine SMS mit dem besten bekannten Standort, danach bei Bedarf eine Aktualisierung
+     * mit frischem Fix. Es wird immer gesendet, auch ohne Standort (dann nur mit Text).
+     */
+    private fun processAlert(job: Job) {
+        val last = DeviceState.lastKnownLocation(this)
+        val current = last != null && SmsLocationRules.isCurrentFix(
+            DeviceState.ageMillis(last), if (last.hasAccuracy()) last.accuracy else null
+        )
+        if (current) {
+            sendAlert(job, 0, SmsLocationProtocol.Status.FRESH, last)
+            return
+        }
+        if (DeviceState.locationEnabled(this) && DeviceState.hasFineLocation(this)) {
+            waiting.add(job)
+            if (startListening()) {
+                sendAlert(job, 0, SmsLocationProtocol.Status.LAST_KNOWN_MORE, last)
+                return
+            }
+            waiting.remove(job)
+        }
+        val status = if (last != null) SmsLocationProtocol.Status.LAST_KNOWN_FINAL else SmsLocationProtocol.Status.NO_FIX
+        sendAlert(job, 0, status, last)
+    }
+
+    private fun sendAlert(job: Job, sequence: Int, status: SmsLocationProtocol.Status, location: Location?) {
+        val alert = job.alert ?: return
+        val contact = store.contact(job.pairId)
+        val secret = contact?.secretBytes()
+        if (contact == null || secret == null) {
+            if (contact != null) store.log(getString(R.string.smsloc_log_key_unreadable, contact.name))
+            handler.post { stopIfIdle() }
+            return
+        }
+        val position = location?.let { DeviceState.toPosition(it) }
+        val battery = DeviceState.batteryPercent(this)
+        val message = SmsLocationProtocol.Message.Alert(
+            job.requestId, System.currentTimeMillis() / 1000, sequence, status,
+            alert.preset, alert.text, position, battery
+        )
+        openSends++
+        sendWithRetry(job, SmsLocationProtocol.encode(message, secret, contact.ownRole()), 0)
+        if (alert.plain) {
+            openSends++
+            sendWithRetry(job, SosTexts.plainSms(this, alert, status, position, battery), 0)
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private fun startListening(): Boolean {
-        if (listening) return true
+        if (listening) {
+            // Ein weiterer Auftrag bekommt die volle Wartezeit.
+            handler.removeCallbacks(fixTimeout)
+            handler.postDelayed(fixTimeout, FIX_TIMEOUT_MS)
+            return true
+        }
         if (!DeviceState.hasFineLocation(this)) return false
         for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             try {
@@ -177,6 +243,12 @@ class SmsLocationService : Service() {
         waiting.clear()
         val fallback = if (fresh == null) DeviceState.lastKnownLocation(this) else null
         for (job in jobs) {
+            if (job.alert != null) {
+                // Die erste SOS-SMS ging schon raus. Nur ein neuer Fix rechtfertigt eine weitere.
+                if (fresh != null) sendAlert(job, 1, SmsLocationProtocol.Status.FRESH, fresh)
+                else store.contact(job.pairId)?.let { store.log(getString(R.string.smsloc_log_sos_no_fix, it.name)) }
+                continue
+            }
             when {
                 fresh != null -> reply(job, SmsLocationProtocol.Status.FRESH, fresh)
                 fallback != null -> reply(job, SmsLocationProtocol.Status.LAST_KNOWN_FINAL, fallback)
@@ -204,20 +276,22 @@ class SmsLocationService : Service() {
 
     private fun sendWithRetry(job: Job, sms: String, attempt: Int) {
         val contact = store.contact(job.pairId)
-        if (destroyed || contact == null || !contact.allowLocate) {
+        if (destroyed || contact == null || (job.alert == null && !contact.allowLocate)) {
             openSends--
             stopIfIdle()
             return
         }
         acquireWakeLock()
         SmsSender.send(this, contact.number, sms, job.subscriptionId) { result ->
-            if (result == false && attempt < RETRY_DELAYS_MS.size && !destroyed) {
-                handler.postDelayed({ sendWithRetry(job, sms, attempt + 1) }, RETRY_DELAYS_MS[attempt])
+            val delays = if (job.alert != null) SOS_RETRY_DELAYS_MS else RETRY_DELAYS_MS
+            if (result == false && attempt < delays.size && !destroyed) {
+                handler.postDelayed({ sendWithRetry(job, sms, attempt + 1) }, delays[attempt])
             } else {
+                val sos = job.alert != null
                 val textRes = when (result) {
-                    true -> R.string.smsloc_log_reply_sent
-                    false -> R.string.smsloc_log_reply_failed
-                    null -> R.string.smsloc_log_reply_handed_over
+                    true -> if (sos) R.string.smsloc_log_sos_sent else R.string.smsloc_log_reply_sent
+                    false -> if (sos) R.string.smsloc_log_sos_failed else R.string.smsloc_log_reply_failed
+                    null -> if (sos) R.string.smsloc_log_sos_handed else R.string.smsloc_log_reply_handed_over
                 }
                 val text = getString(textRes, contact.name)
                 store.log(text)
@@ -257,6 +331,19 @@ class SmsLocationService : Service() {
         private const val MAX_FRESH_AGE_MS = 30 * 1000L
         private const val WAKE_LOCK_MS = 20 * 60 * 1000L
         private val RETRY_DELAYS_MS = longArrayOf(30_000L, 60_000L, 120_000L, 300_000L)
+        /** SOS wird häufiger und länger wiederholt: etwa 20 Minuten. */
+        private val SOS_RETRY_DELAYS_MS = longArrayOf(15_000L, 30_000L, 60_000L, 120_000L, 300_000L, 300_000L, 300_000L)
+        private const val EXTRA_ALERT_PRESET = "alert_preset"
+        private const val EXTRA_ALERT_TEXT = "alert_text"
+        private const val EXTRA_ALERT_PLAIN = "alert_plain"
+        private const val EXTRA_ALERT_SENDER = "alert_sender"
+
+        fun alertIntent(context: Context, pairId: String, alertId: Int, alert: SosAlert): Intent =
+            intent(context, pairId, alertId, SmsSender.NO_SUBSCRIPTION)
+                .putExtra(EXTRA_ALERT_PRESET, alert.preset)
+                .putExtra(EXTRA_ALERT_TEXT, alert.text)
+                .putExtra(EXTRA_ALERT_PLAIN, alert.plain)
+                .putExtra(EXTRA_ALERT_SENDER, alert.senderName)
 
         fun intent(context: Context, pairId: String, requestId: Int, subscriptionId: Int): Intent =
             Intent(context, SmsLocationService::class.java)

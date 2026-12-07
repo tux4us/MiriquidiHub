@@ -236,11 +236,26 @@ class SmsLocationActivity : AppCompatActivity() {
         binding.contactList.removeAllViews()
         for (contact in contacts.sortedBy { it.name.lowercase() }) {
             val item = ItemSmsContactBinding.inflate(layoutInflater, binding.contactList, false)
-            item.tvContactName.text = contact.name
+            item.tvContactName.text = if (contact.sosFavorite) getString(R.string.smsloc_sos_marker, contact.name) else contact.name
             item.tvContactNumber.text = contact.number
             val state = stateText(contact)
             item.tvContactState.isVisible = state != null
             item.tvContactState.text = state
+
+            val alert = contact.lastAlert
+            item.sosAlertBox.isVisible = alert != null
+            if (alert != null) {
+                item.tvSosAlert.text = getString(
+                    R.string.smsloc_sos_banner, SmsLocationTexts.dateTime(alert.sentAtSeconds * 1000),
+                    SosTexts.receivedSummary(this, alert, contact.lastPosition)
+                )
+                item.btnSosCall.setOnClickListener {
+                    open(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + contact.number)))
+                }
+                item.btnSosDismiss.setOnClickListener {
+                    store.update(contact.pairId) { it.copy(lastAlert = null) }
+                }
+            }
 
             val position = contact.lastPosition
             item.tvContactPosition.isVisible = position != null
@@ -300,7 +315,12 @@ class SmsLocationActivity : AppCompatActivity() {
         val actions = mutableListOf<Pair<Int, () -> Unit>>(
             R.string.smsloc_edit to { showEditDialog(contact) }
         )
-        if (contact.ownRole() == SmsLocationProtocol.Role.INVITER) {
+        actions.add(
+            (if (contact.sosFavorite) R.string.smsloc_sos_unset else R.string.smsloc_sos_set) to {
+                store.update(contact.pairId) { it.copy(sosFavorite = !it.sosFavorite) }
+            }
+        )
+        if (contact.ownRole() == SmsLocationProtocol.Role.INVITER && !contact.codeUsed) {
             actions.add(R.string.smsloc_show_code to { showStoredCode(contact) })
         }
         actions.add(R.string.smsloc_unpair to { confirmDelete(contact) })
